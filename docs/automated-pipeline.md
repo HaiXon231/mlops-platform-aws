@@ -33,9 +33,17 @@ flowchart TD
 ```
 
 - `ci.yml` vẫn chạy trên mọi push/PR. `Final CI status` chỉ phụ thuộc bốn module. Job `auto_mlops` cần CI success, event push/main, đúng immutable repository/owner IDs và `AUTO_MLOPS_ENABLED=true`.
-- Job này gọi `train.yml` bằng `workflow_call` tại cùng commit; không dispatch workflow khác, không tải executable từ artifact PR. Training manual bằng `workflow_dispatch` vẫn chỉ train, không tự release.
+- Job này gọi `train.yml` bằng `workflow_call` tại cùng commit; không dispatch workflow khác, không tải executable từ artifact PR. Training manual bằng `workflow_dispatch` mặc định chỉ train; opt-in demo được mô tả bên dưới.
 - Training approved mới gọi `release.yml` reusable. Release manual vẫn nhận explicit name/version. Auto mode luôn dùng `canary_test_cpu=off`; fault injection chỉ là tùy chọn dispatch bảo trì hiện có.
 - Reusable jobs nằm trong run của workflow caller: trong auto mode training/release chia sẻ **CI run ID/attempt**, không tạo hai workflow run ID dispatch riêng. `github.sha`/`github.ref` là context caller. Xem [GitHub reusable workflow reference](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations).
+
+## Demo dispatch (manual)
+
+Trong GitHub Actions → **Cloud Training** → **Run workflow** trên `main`, chọn `training_config` (ví dụ `configs/demo-candidate.yaml` hoặc `configs/demo-rejected.yaml`) và bật `demo_mode` để Training → Gate → approved Release → Canary → Champion chạy trong cùng run. Mặc định `demo_mode=false` vẫn chỉ train. Gate thật quyết định approved/rejected; rejected luôn skip Release, không đổi thresholds hay automatic pipeline.
+
+`demo_champion_version` là version số đã READY/approved để đặt alias `champion` **trước khi training Job được tạo**, làm gate reference. Để trống thì giữ champion hiện tại. Version phải cùng validation dataset/metric với champion hiện tại; script kiểm tra alias trước khi đổi và đọc lại sau đó. Hai demo inputs chỉ được dùng cho manual dispatch. Release dùng cùng `release.yml`, giữ exact-version handoff/Registry/artifact/bundle checks và không nhận cờ automatic. Checkpoint vẫn automatic-only.
+
+Staging thay đổi alias champion, không đổi image đang phục vụ. Sau demo, nếu cần khôi phục gate reference theo version đang serving, mở MLflow tunnel cổng 15000 (hoặc `make ui-tunnels` kèm `export M32_CLOUD_MLFLOW_URI=http://127.0.0.1:5000`) rồi chạy `make champion VERSION=<serving version> EXECUTE=1` (bỏ `EXECUTE=1` để dry-run). Config demo giữ nguyên evaluation identity, chỉ khác model block và nằm ngoài automatic training fingerprint.
 
 ## Training change detection và checkpoint
 
@@ -43,7 +51,7 @@ flowchart TD
 
 - `src/training/**`, `configs/training*.yaml`, `configs/mlflow.yaml`.
 - `pyproject.toml`, `uv.lock`, `.dockerignore`, training Dockerfile, Training Job template và service accounts.
-- `train_workflow.sh`, `training_result.py`, `workflow_guard.py`, `auto_mlops.py`, `m23-render.py`, `m23-common.sh`, `ci.yml`, `train.yml`.
+- `train_workflow.sh`, `champion_alias.py`, `training_result.py`, `workflow_guard.py`, `auto_mlops.py`, `m23-render.py`, `m23-common.sh`, `ci.yml`, `train.yml`.
 
 Shared dependency manifests và training configs được xử lý bảo thủ: thay đổi bất kỳ nội dung trong các file này sẽ yêu cầu training lại. Auto dùng `configs/training.yaml`; chọn config khác phải sửa input trong `ci.yml` bằng source commit đã CI. Dispatch manual vẫn chọn `configs/*.yaml`. Không dùng repository variable thay âm thầm config huấn luyện.
 

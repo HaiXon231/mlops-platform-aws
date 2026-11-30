@@ -17,7 +17,7 @@ TRAINING_FILES = {
     "pyproject.toml", "uv.lock", ".dockerignore", "configs/mlflow.yaml",
     "deploy/training/Dockerfile", "deploy/platform/mlops/training-job.yaml.tpl",
     "deploy/platform/mlops/serviceaccounts.yaml",
-    "scripts/train_workflow.sh", "scripts/training_result.py", "scripts/workflow_guard.py",
+    "scripts/champion_alias.py", "scripts/train_workflow.sh", "scripts/training_result.py", "scripts/workflow_guard.py",
     "scripts/auto_mlops.py", "scripts/m23-render.py", "scripts/m23-common.sh", "scripts/image_identity.py",
     ".github/workflows/train.yml", ".github/workflows/ci.yml",
 }

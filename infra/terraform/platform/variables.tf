@@ -17,15 +17,15 @@ variable "environment" {
 }
 
 variable "eks_public_access_cidrs" {
-  description = "Explicit administrator IPv4 addresses allowed to reach the public Kubernetes API, as /32 CIDRs."
+  description = "Administrator IPv4 /32 CIDRs for the public Kubernetes API, or exactly [\"0.0.0.0/0\"] for dev/demo only. Narrow access again by re-applying with a /32 list."
   type        = list(string)
 
   validation {
-    condition = length(var.eks_public_access_cidrs) > 0 && alltrue([
+    condition = var.eks_public_access_cidrs == tolist(["0.0.0.0/0"]) || (length(var.eks_public_access_cidrs) > 0 && alltrue([
       for cidr in var.eks_public_access_cidrs :
       can(cidrnetmask(cidr)) && try(tonumber(split("/", cidr)[1]), 0) == 32
-    ])
-    error_message = "Provide at least one administrator IPv4 address as a /32 CIDR; broad ranges are not allowed."
+    ]))
+    error_message = "Provide a non-empty IPv4 /32 list, or exactly [\"0.0.0.0/0\"] for dev/demo only; other broad ranges are not allowed."
   }
 }
 

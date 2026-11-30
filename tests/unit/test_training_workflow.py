@@ -60,3 +60,74 @@ def test_job_is_spot_and_workflow_is_digest_pinned_and_cleanup_scoped():
     assert 'delete "job/$job"' in script
     assert 'service/mlflow' in script and 'training_result.py verify' in script
     assert 'gh workflow run' not in script and 'set_registered_model_alias' not in script
+
+
+@pytest.mark.parametrize('staging_exit', [0, 2])
+def test_champion_staging_finishes_before_job_creation(tmp_path, staging_exit):
+    import os
+    import subprocess
+    import sys
+
+    # Run the actual script through Job creation, replacing only command boundaries.
+    script = (ROOT/'scripts/train_workflow.sh').read_text().split('# Reuse the existing bounded Job', 1)[0]
+    bin_dir = tmp_path/'bin'
+    bin_dir.mkdir()
+    events = tmp_path/'events'
+    stubs = {
+        'python3': f'''#!/bin/bash
+case "$1" in
+  scripts/workflow_guard.py) exit 0 ;;
+  scripts/m23-render.py) echo manifest ;;
+  *) exec {sys.executable} "$@" ;;
+esac
+''',
+        'uv': f'''#!/bin/bash
+case "$*" in
+  *champion_alias.py*) echo stage >> "$EVENTS"; echo '{{"after": "2"}}'; exit {staging_exit} ;;
+  *"python -c"*) echo taxi-model ;;
+esac
+''',
+        'aws': '''#!/bin/bash
+case "$*" in
+  *get-caller-identity*) echo 123456789012 ;;
+  *describe-images*) printf 'sha256:%064d\\n' 0 ;;
+esac
+''',
+        'docker': '#!/bin/bash\ncat >/dev/null\n',
+        'curl': '#!/bin/bash\nexit 0\n',
+        'kubectl': '''#!/bin/bash
+case "$*" in
+  *port-forward*) trap 'echo tunnel-closed >> "$EVENTS"; exit 0' TERM; echo tunnel-open >> "$EVENTS"; while :; do sleep 0.1; done ;;
+  *create*) cat >/dev/null; echo create >> "$EVENTS" ;;
+  *delete*) echo delete >> "$EVENTS" ;;
+esac
+''',
+    }
+    for name, contents in stubs.items():
+        path = bin_dir/name
+        path.write_text(contents)
+        path.chmod(0o700)
+    env = dict(os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}', EVENTS=str(events),
+               GITHUB_RUN_ID='10', GITHUB_RUN_ATTEMPT='1', RUNNER_TEMP=str(tmp_path),
+               AWS_REGION='ap-southeast-1', DATA_BUCKET='mlops-aws-datasets-dev',
+               DEMO_CHAMPION_VERSION='2', GITHUB_STEP_SUMMARY=str(tmp_path/'summary'))
+    result = subprocess.run(['bash', '-c', script], cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == staging_exit, result.stderr
+    observed = events.read_text().splitlines()
+    assert 'stage' in observed and 'tunnel-closed' in observed
+    assert '"after": "2"' in (tmp_path/'summary').read_text()
+    if staging_exit:
+        assert 'create' not in observed
+    else:
+        assert observed.index('stage') < observed.index('tunnel-closed') < observed.index('create')
+
+
+@pytest.mark.parametrize('name', ['candidate', 'rejected'])
+def test_demo_configs_keep_evaluation_identity_and_only_change_model(name):
+    import yaml
+    baseline = yaml.safe_load((ROOT/'configs/training.yaml').read_text())
+    path = ROOT/f'configs/demo-{name}.yaml'
+    demo = yaml.safe_load(path.read_text())
+    assert demo.pop('model') != baseline.pop('model')
+    assert demo == baseline
+    results.validate_config(path)

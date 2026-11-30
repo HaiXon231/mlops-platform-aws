@@ -131,3 +131,56 @@ def test_account_guard_fails_closed_before_eks_mutation(tmp_path, workflow, job,
     result = subprocess.run(["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c",
                              steps[guard_index]["run"]], env=env, capture_output=True, text=True)
     assert result.returncode == expected_exit
+
+
+def test_demo_dispatch_inputs_and_guard_precede_credentials():
+    workflow = yaml.safe_load((ROOT/'.github/workflows/train.yml').read_text())
+    inputs = workflow['on']['workflow_dispatch']['inputs']
+    assert inputs['demo_mode']['type'] == 'boolean' and inputs['demo_mode']['default'] is False
+    assert inputs['demo_champion_version']['type'] == 'string' and inputs['demo_champion_version']['default'] == ''
+    assert 'training_config' in inputs
+    job = workflow['jobs']['train']
+    assert 'inputs.demo_mode' in job['env']['DEMO_MODE']
+    assert job['env']['DEMO_CHAMPION_VERSION'] == '${{ inputs.demo_champion_version }}'
+    steps = job['steps']
+    guard = next(i for i, step in enumerate(steps) if 'workflow_guard.py train' in step.get('run', ''))
+    credentials = next(i for i, step in enumerate(steps) if 'configure-aws-credentials' in step.get('uses', ''))
+    assert guard < credentials
+    assert workflow['jobs']['release']['with']['automatic'] == '${{ inputs.automatic == true }}'
+    assert 'inputs.automatic' in workflow['jobs']['checkpoint']['if']
+    assert 'demo_mode' not in workflow['jobs']['checkpoint']['if']
+
+
+@pytest.mark.parametrize('version', ['', '1', '234'])
+def test_guard_accepts_manual_demo_inputs(version):
+    guard = load_guard()
+    guard.validate('train', training_env() | {'DEMO_MODE': 'true', 'DEMO_CHAMPION_VERSION': version})
+
+
+def load_guard():
+    spec = importlib.util.spec_from_file_location('guard', ROOT/'scripts/workflow_guard.py')
+    guard = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(guard)
+    return guard
+
+
+def training_env():
+    return {'AWS_ACCOUNT_ID': '123456789012', 'AWS_REGION': 'ap-southeast-1',
+            'EXPECTED_REPOSITORY_ID': '12', 'EXPECTED_OWNER_ID': '34',
+            'GITHUB_REPOSITORY_ID': '12', 'GITHUB_REPOSITORY_OWNER_ID': '34',
+            'GITHUB_REF': 'refs/heads/main', 'GITHUB_EVENT_NAME': 'workflow_dispatch',
+            'TRAINING_CONFIG': 'configs/training.yaml', 'DATA_BUCKET': 'mlops-aws-datasets-dev',
+            'TRAINING_ECR_REPOSITORY': '123456789012.dkr.ecr.ap-southeast-1.amazonaws.com/training'}
+
+
+@pytest.mark.parametrize('version', ['0', '01', '-1', '1.0', 'latest', ' 2', '2\n', '2;exit 0'])
+def test_guard_rejects_bad_demo_champion_version(version):
+    with pytest.raises(ValueError, match='DEMO_CHAMPION_VERSION'):
+        load_guard().validate('train', training_env() | {'DEMO_CHAMPION_VERSION': version})
+
+
+@pytest.mark.parametrize('demo', [{'DEMO_MODE': 'true'}, {'DEMO_CHAMPION_VERSION': '2'}])
+@pytest.mark.parametrize('event,automatic', [('push', 'true'), ('workflow_dispatch', 'true'), ('push', 'false')])
+def test_guard_rejects_demo_inputs_outside_manual_dispatch(demo, event, automatic):
+    with pytest.raises(ValueError, match='only for manual'):
+        load_guard().validate('train', training_env() | demo | {'GITHUB_EVENT_NAME': event, 'AUTOMATIC': automatic})

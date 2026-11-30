@@ -75,7 +75,7 @@ jobs:
     - name: Source regression checks
       run: make release-test
     - name: Validate exact automatic model handoff before credentials
-      if: inputs.automatic
+      if: inputs.training_result != ''
       run: uv run --locked python scripts/training_result.py validate-input --source-sha "$SOURCE_SHA"
     - name: Assume dedicated release role with OIDC
       uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a

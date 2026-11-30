@@ -23,6 +23,13 @@ def validate(mode, env):
     else:
         if not re.fullmatch(r"configs/[a-zA-Z0-9_-]+\.yaml", env.get("TRAINING_CONFIG", "")):
             raise ValueError("Training config must be a committed configs/*.yaml path")
+        champion = env.get("DEMO_CHAMPION_VERSION", "")
+        if champion and not re.fullmatch(r"[1-9][0-9]*", champion):
+            raise ValueError("DEMO_CHAMPION_VERSION must be empty or a positive numeric version")
+        if (env.get("DEMO_MODE") == "true" or champion) and (
+            env.get("AUTOMATIC") == "true" or env.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+        ):
+            raise ValueError("Demo inputs are allowed only for manual training runs")
     key="INFERENCE_ECR_REPOSITORY" if mode == "release" else "TRAINING_ECR_REPOSITORY"
     prefix=env["AWS_ACCOUNT_ID"]+".dkr.ecr."+env["AWS_REGION"]+".amazonaws.com/"
     if not env.get(key, "").startswith(prefix):

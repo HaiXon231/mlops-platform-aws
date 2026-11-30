@@ -53,7 +53,7 @@ mlflow_pid=$!
 wait_tunnel "$mlflow_pid" http://127.0.0.1:15000/health "$RUNNER_TEMP/m32-mlflow-tunnel.log"
 export MLFLOW_TRACKING_URI=http://127.0.0.1:15000
 
-if [[ "${AUTOMATIC:-false}" == true ]]; then
+if [[ -n "${TRAINING_RESULT:-}" ]]; then
   python3 - <<'CHECK'
 import json,os
 from pathlib import Path
@@ -68,7 +68,7 @@ fi
 
 uv run --locked python -m inference.export --tracking-uri "$MLFLOW_TRACKING_URI" \
   --model-name "$MODEL_NAME" --model-version "$MODEL_VERSION" --output "$bundle"
-if [[ "${AUTOMATIC:-false}" == true ]]; then
+if [[ -n "${TRAINING_RESULT:-}" ]]; then
   uv run --locked python scripts/training_result.py verify-bundle \
     --path "$RUNNER_TEMP/approved-training-result.json" --source-sha "$SOURCE_SHA" --bundle "$bundle"
 fi

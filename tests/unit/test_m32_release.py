@@ -170,3 +170,40 @@ def test_optional_cpu_fault_changes_only_candidate_template(monkeypatch, tmp_pat
     assert restored['limits']['cpu']=='1' and restored['requests']['cpu']=='250m'
     with pytest.raises(ValueError,match='Candidate CPU'):
         gitops.update_manifest(bundle,IMAGE,path,candidate_cpu='1m')
+
+
+def test_open_dev_endpoint_is_verified_noop(monkeypatch, tmp_path):
+    current = {'status': 'ACTIVE', 'public': True, 'private': True, 'cidrs': ['0.0.0.0/0']}
+    monkeypatch.setattr(network, 'wait_no_updates', lambda: None)
+    monkeypatch.setattr(network, 'wait_active', lambda: current.copy())
+    reads = []
+    def read():
+        reads.append(True)
+        return current.copy()
+    monkeypatch.setattr(network, 'cluster_state', read)
+    monkeypatch.setattr(network, 'runner_cidr', lambda: pytest.fail('Runner already admitted'))
+    monkeypatch.setattr(network, 'update_cidrs', lambda _: pytest.fail('Must not update open endpoint'))
+    summary = tmp_path/'summary'
+    monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(summary))
+    path = tmp_path/'cidrs.json'
+    network.open_access(path)
+    state = json.loads(path.read_text())
+    assert state['temporary_cidrs'] == state['original_cidrs'] == ['0.0.0.0/0']
+    assert 'dev only' in summary.read_text()
+    network.close_access(path)
+    assert reads and 'restored and verified' in summary.read_text()
+    current['cidrs'] = ['203.0.113.9/32']
+    with pytest.raises(RuntimeError, match='concurrently'):
+        network.close_access(path)
+
+
+@pytest.mark.parametrize('cidrs', [['10.0.0.0/8'], ['203.0.113.0/24'], ['::/0'],
+                                  ['0.0.0.0/0', '203.0.113.9/32'], ['0.0.0.0/0', '0.0.0.0/0']])
+def test_other_broad_cidrs_refused(monkeypatch, tmp_path, cidrs):
+    monkeypatch.setattr(network, 'wait_no_updates', lambda: None)
+    monkeypatch.setattr(network, 'wait_active', lambda: {'public': True, 'private': True, 'cidrs': cidrs})
+    monkeypatch.setattr(network, 'update_cidrs', lambda _: pytest.fail('Unsafe CIDRs must not be updated'))
+    path = tmp_path/'cidrs.json'
+    with pytest.raises(ValueError, match='unrestricted'):
+        network.open_access(path)
+    assert not path.exists()

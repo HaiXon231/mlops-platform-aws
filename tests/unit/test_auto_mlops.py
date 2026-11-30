@@ -41,7 +41,7 @@ def expression(text, **context):
         return SimpleNamespace(**{k: obj(v) for k, v in value.items()}) if isinstance(value, dict) else value
     text = text.removeprefix('${{').removesuffix('}}').strip().replace('&&', ' and ').replace('||', ' or ')
     ast.parse(text, mode='eval')
-    return eval(text, {'__builtins__': {}, 'always': lambda: True}, {k: obj(v) for k, v in context.items()})
+    return eval(text, {'__builtins__': {}, 'always': lambda: True, 'true': True, 'false': False}, {k: obj(v) for k, v in context.items()})
 
 
 @pytest.fixture
@@ -75,7 +75,7 @@ def history(tmp_path, monkeypatch):
     'src/training/model.py', 'src/training/features.py', 'configs/training.yaml',
     'configs/training-candidate-63.yaml', 'configs/mlflow.yaml', 'uv.lock', 'pyproject.toml',
     'deploy/training/Dockerfile', 'deploy/platform/mlops/training-job.yaml.tpl',
-    'scripts/train_workflow.sh', 'scripts/training_result.py', '.dockerignore',
+    'scripts/train_workflow.sh', 'scripts/training_result.py', 'scripts/champion_alias.py', '.dockerignore',
 ])
 def test_training_changes_detected_from_real_git_blobs(history, env, path):
     commit, base = history
@@ -85,7 +85,8 @@ def test_training_changes_detected_from_real_git_blobs(history, env, path):
 
 @pytest.mark.parametrize('path', [
     'README.md', 'docs/architecture.md', 'images/figure.png', 'final-e2e-evidence/notes.md',
-    'src/inference/app.py', 'deploy/gitops/inference/deployment.yaml',
+    'src/inference/app.py', 'configs/demo-candidate.yaml', 'configs/demo-rejected.yaml',
+    'deploy/gitops/inference/deployment.yaml',
     'deploy/gitops/inference/rollout.yaml', '.github/workflows/release.yml',
 ])
 def test_non_training_and_gitops_changes_do_not_train(history, env, path):
@@ -169,11 +170,13 @@ def decision():
             'validation_metric_definition': result.METRIC_DEFINITION, 'validation_mae_minutes': 3.1}
 
 
-@pytest.mark.parametrize('approved,train_state,automatic,expected', [
-    (True, 'success', True, True), (False, 'success', True, False),
-    (True, 'failure', True, False), (True, 'success', False, False),
+@pytest.mark.parametrize('approved,train_state,automatic,demo_mode,expected', [
+    (True, 'success', True, False, True), (False, 'success', True, False, False),
+    (True, 'failure', True, False, False), (True, 'success', False, False, False),
+    (True, 'success', False, True, True), (False, 'success', False, True, False),
+    (True, 'failure', False, True, False),
 ])
-def test_execute_decision_outputs_and_actual_release_call(tmp_path, decision, approved, train_state, automatic, expected):
+def test_execute_decision_outputs_and_actual_release_call(tmp_path, decision, approved, train_state, automatic, demo_mode, expected):
     if not approved:
         decision.update(validation_status='rejected', model_version=None, registry_status=None)
     path, out, summary = tmp_path/'decision.json', tmp_path/'outputs', tmp_path/'summary'
@@ -184,12 +187,13 @@ def test_execute_decision_outputs_and_actual_release_call(tmp_path, decision, ap
     assert run.returncode == 0, run.stderr
     outputs = dict(row.split('=', 1) for row in out.read_text().splitlines())
     job = workflow('train')['jobs']['release']
-    context = {'inputs': {'automatic': automatic, 'source_sha': 'a'*40},
+    context = {'inputs': {'automatic': automatic, 'demo_mode': demo_mode, 'source_sha': 'a'*40},
                'needs': {'train': {'result': train_state, 'outputs': outputs}}}
     assert bool(expression(job['if'], **context)) is expected
     if expected:
         inputs = {key: expression(value, **context) if isinstance(value, str) and value.startswith('${{') else value
                   for key, value in job['with'].items()}
+        assert inputs['automatic'] is automatic
         assert (inputs['model_name'], inputs['model_version']) == ('taxi-model', '42')
         assert json.loads(inputs['training_result'])['mlflow_run_id'] == decision['mlflow_run_id']
         assert json.loads(inputs['training_result'])['artifact_checksum'] == decision['artifact_checksum']
@@ -474,6 +478,10 @@ def test_automatic_handoff_validation_precedes_credentials_and_manual_dispatch_r
     check = next(i for i, s in enumerate(steps) if s.get('name')=='Validate exact automatic model handoff before credentials')
     oidc = next(i for i, s in enumerate(steps) if s.get('uses','').startswith('aws-actions/configure-aws-credentials@'))
     assert check < oidc
+    assert steps[check]['if'] == "inputs.training_result != ''"
+    script = (ROOT/'scripts/m32_release.sh').read_text()
+    assert script.count('if [[ -n "${TRAINING_RESULT:-}" ]]; then') == 2
+    assert '${AUTOMATIC:-false}' not in script
     assert set(release['on']) == {'workflow_call','workflow_dispatch'}
     assert set(workflow('train')['on']) == {'workflow_call','workflow_dispatch'}
 

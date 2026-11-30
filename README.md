@@ -59,7 +59,7 @@ Repository giữ ba workflows theo trách nhiệm, liên kết bằng `workflow_
 | Workflow | Trigger và trách nhiệm |
 | --- | --- |
 | `ci.yml` | Push/PR: bốn module và Final CI status. Chỉ main push CI success, đúng repo/owner IDs và auto enabled mới gọi Training. PR CI không có AWS credentials. |
-| `train.yml` | Reusable từ CI hoặc manual main: fingerprint/checkpoint → dedicated training role → digest-pinned Spot Job → xác minh gate/Registry/artifacts/source. Chỉ automatic approved/READY mới gọi Release với exact version; manual chỉ train. |
+| `train.yml` | Reusable từ CI hoặc manual main: fingerprint/checkpoint → dedicated training role → digest-pinned Spot Job → xác minh gate/Registry/artifacts/source. Approved/READY gọi Release với exact version khi automatic hoặc manual bật `demo_mode`; manual mặc định chỉ train. |
 | `release.yml` | Reusable hoặc manual explicit name/version: revalidate approved model → bundle/image digest → bounded internal ALB traffic → GitOps/smoke/canary → verify → champion. Candidate rejected giữ guarded Git revert; không suy mọi failure đã rollback. |
 
 Automatic chain có khóa riêng; các jobs Training/Release dùng chung khóa mutation theo cluster để serialize CIDRs mà không deadlock. Không cancel run đang chạy; run pending có thể bị thay thế. Checkpoint giữ cumulative training changes, guard chặn stale SHA và GitOps-only không mở vòng train. Chi tiết ở [automated pipeline](docs/automated-pipeline.md).
@@ -68,7 +68,7 @@ Automatic chain có khóa riêng; các jobs Training/Release dùng chung khóa m
 
 ## Điều kiện trước khi bắt đầu
 
-Cần Ubuntu/Linux, Python 3.12, uv, Git, Make, Docker, AWS CLI v2, Terraform 1.16.6, kubectl, Helm và GitHub CLI. AWS account cần quyền tạo S3/ECR/VPC/EKS/IAM/EC2/Pod Identity, quota và ngân sách; GitHub repository cần Actions/OIDC. EKS API dev chỉ cho phép IPv4 quản trị dạng `/32`, nên IP egress thay đổi có thể khiến kubectl timeout.
+Cần Ubuntu/Linux, Python 3.12, uv, Git, Make, Docker, AWS CLI v2, Terraform 1.16.6, kubectl, Helm và GitHub CLI. AWS account cần quyền tạo S3/ECR/VPC/EKS/IAM/EC2/Pod Identity, quota và ngân sách; GitHub repository cần Actions/OIDC. EKS API ưu tiên IPv4 quản trị dạng `/32`; tùy chọn mở `0.0.0.0/0` chỉ dành dev/demo, xem [setup](docs/setup.md).
 
 **Quan trọng cho người clone:** OIDC trust, workflow, ECR digest, Argo CD repoURL và một số scripts hiện gắn với account/repository dev gốc. [Setup](docs/setup.md#cấu-hình-cho-aws-account-và-github-repository-khác) liệt kê các chỗ phải cấu hình trước khi triển khai trên account khác. Không chạy workflow release hoặc apply serving manifest chứa image account cũ trên account mới. Các biến `AWS_PROFILE`, `AWS_REGION`, `TF_VAR_eks_public_access_cidrs`, `MLFLOW_DB_PASSWORD` và `GRAFANA_ADMIN_PASSWORD` được giải thích trong setup.
 
@@ -183,7 +183,7 @@ kubectl -n mlops get hpa inference-api
 kubectl get nodeclaims
 ```
 
-`/predict` yêu cầu timezone; API chuyển timestamp sang `America/New_York` trước feature engineering. `/healthz` là liveness, `/readyz` chỉ Ready khi model load thành công, `/metrics` xuất Prometheus metrics, `/docs` là Swagger. MLflow: `make m23-port-forward` (cổng 5000). Argo CD: `make argocd-port-forward` (HTTPS cổng 8080). Prometheus/Grafana: xem [operations](docs/operations.md). UI không có public Ingress/ALB.
+`/predict` yêu cầu timezone; API chuyển timestamp sang `America/New_York` trước feature engineering. `/healthz` là liveness, `/readyz` chỉ Ready khi model load thành công, `/metrics` xuất Prometheus metrics, `/docs` là Swagger. MLflow: `make m23-port-forward` (cổng 5000). Argo CD: `make argocd-port-forward` (HTTPS cổng 8080). Prometheus/Grafana: xem [operations](docs/operations.md). Dùng `make ui-tunnels` để giữ các tunnel UI (MLflow 5000, FastAPI 8000, Argo CD 8443, Grafana 3000, Prometheus 9090); `make ui-tunnels ACTION=stop` để dừng. UI không có public Ingress/ALB.
 
 ## Tiến độ năm Phase
 

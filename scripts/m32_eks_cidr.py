@@ -108,6 +108,12 @@ def open_access(path: Path) -> None:
     before = wait_active()
     if not before["public"] or not before["private"] or not before["cidrs"]:
         raise ValueError("Expected both EKS endpoints enabled and a restricted public CIDR list")
+    if before["cidrs"] == ["0.0.0.0/0"]:
+        save_state(path, {"cluster": CLUSTER, "original_cidrs": before["cidrs"],
+                          "temporary_cidrs": before["cidrs"], "runner_cidr": None})
+        summary("WARNING: EKS public endpoint is open to 0.0.0.0/0 (dev only); runner already admitted. "
+                "Re-apply Terraform with a /32 list to narrow access.")
+        return
     if any(ipaddress.ip_network(cidr).version != 4 or ipaddress.ip_network(cidr).prefixlen != 32 for cidr in before["cidrs"]):
         raise ValueError("Refusing unrestricted EKS public API access")
     runner = runner_cidr()

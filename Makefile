@@ -37,6 +37,8 @@ help:
 	  '  serving-push                    Push immutable image to ECR; does not deploy.' \
 	  '  serving-port-forward, serving-manifest-check  Inspect running service/manifest.' \
 	  '  release-test|run|gitops-verify|promotion-verify  run dispatches GitHub release workflow.' \
+	  '  champion VERSION=<n> [EXECUTE=1]  Stage approved champion alias; default dry-run.' \
+	  '  ui-tunnels [ACTION=start|stop|status|restart]  Local cluster UI port-forwards.' \
 	  '' \
 	  'Monitoring (deploy/cleanup change Kubernetes resources; load-test costs compute):' \
 	  '  monitoring-test|deploy|verify|load-test|cleanup' \
@@ -391,7 +393,7 @@ monitoring-cleanup: m33-cleanup
 ci-infrastructure:
 	bash scripts/source_checks.sh infrastructure
 ci-training:
-	$(UV) run --locked pytest -q tests/unit/test_features.py tests/unit/test_gate.py tests/unit/test_m23_cloud.py tests/integration/test_training_pipeline.py tests/integration/test_mlflow_tracking.py tests/unit/test_training_workflow.py tests/unit/test_auto_mlops.py tests/unit/test_image_identity.py tests/unit/test_image_migration.py
+	$(UV) run --locked pytest -q tests/unit/test_features.py tests/unit/test_gate.py tests/unit/test_m23_cloud.py tests/integration/test_training_pipeline.py tests/integration/test_mlflow_tracking.py tests/unit/test_training_workflow.py tests/unit/test_champion_alias.py tests/unit/test_auto_mlops.py tests/unit/test_image_identity.py tests/unit/test_image_migration.py
 ci-serving:
 	$(UV) run --locked pytest -q tests/unit/test_inference.py tests/integration/test_inference_export.py tests/integration/test_m32_bundle.py
 ci-gitops:
@@ -421,39 +423,10 @@ cloud-images-migrate:
 cloud-images-resolve:
 	bash scripts/m23-images.sh resolve $(IMAGE_PURPOSE)
 
-# Live demo & verification framework (demo/; see DEMO_RUNBOOK.md). Default is dry-run.
-.PHONY: demo-test demo-validate demo-list demo-show demo-run demo-execute demo-preflight demo-verify \
-        demo-recover demo-preview demo-sequence
-DEMO_PRESET ?= verification
-DEMO_SCENARIO ?= S1
-DEMO := $(UV) run --locked python -m demo.runner
-demo-test:
-	$(UV) run --locked pytest -q tests/unit/test_demo_framework.py
-	$(DEMO) validate
-demo-validate:
-	$(DEMO) validate
-demo-list:
-	$(DEMO) list
-demo-show:
-	$(DEMO) show --preset $(DEMO_PRESET) --scenario $(DEMO_SCENARIO)
-demo-run:
-	$(DEMO) run --preset $(DEMO_PRESET) --scenario $(DEMO_SCENARIO)
-demo-execute:
-	$(DEMO) run --preset $(DEMO_PRESET) --scenario $(DEMO_SCENARIO) --execute
-demo-preflight:
-	$(DEMO) preflight --preset $(DEMO_PRESET) --scenario $(DEMO_SCENARIO)
-demo-verify:
-	@test -n "$(RUN_ID)" || { echo 'Set RUN_ID=<GitHub Actions run ID>'; exit 1; }
-	$(DEMO) verify --preset $(DEMO_PRESET) --scenario $(DEMO_SCENARIO) --run-id $(RUN_ID)
-demo-recover:
-	$(DEMO) recover --preset $(DEMO_PRESET) --scenario $(DEMO_SCENARIO)
-demo-preview:
-	$(DEMO) preview --preset $(DEMO_PRESET) --scenario S2 --train
-demo-sequence:
-	$(DEMO) sequence --preset $(DEMO_PRESET)
-# Champion alias staging, dry-run unless DEMO_EXECUTE=1. VERSION=<n> moves it; -restore undoes the last move.
-.PHONY: demo-champion demo-champion-restore
-demo-champion:
-	$(DEMO) champion $(if $(VERSION),--version $(VERSION)) $(if $(DEMO_EXECUTE),--execute)
-demo-champion-restore:
-	$(DEMO) champion --restore $(if $(DEMO_EXECUTE),--execute)
+# Champion alias staging is dry-run unless EXECUTE is set.
+.PHONY: champion ui-tunnels
+champion:
+	@test -n "$(VERSION)" || { echo 'Set VERSION=<approved Registry version>'; exit 1; }
+	$(UV) run --locked python scripts/champion_alias.py --tracking-uri $(or $(M32_CLOUD_MLFLOW_URI),http://127.0.0.1:5000) --model-name $(M31_MODEL_NAME) --version $(VERSION) $(if $(EXECUTE),--execute)
+ui-tunnels:
+	bash scripts/ui-tunnels.sh $(or $(ACTION),start)

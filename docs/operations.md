@@ -16,7 +16,7 @@ make cloud-verify
 make monitoring-verify
 ```
 
-Nếu `kubectl` timeout, so IP egress hiện tại với CIDRs của EKS và kiểm tra kubeconfig; IP có thể đổi giữa hai lần gọi. Đừng mở `0.0.0.0/0`. Trước Terraform plan, truyền danh sách CIDRs live đã review để tránh ghi đè thay đổi quản trị: `export TF_VAR_eks_public_access_cidrs="$(aws eks describe-cluster --name mlops-aws-dev --query 'cluster.resourcesVpcConfig.publicAccessCidrs' --output json)"`. Nếu cần thay CIDR, review cả CIDRs đang có và plan trước apply.
+Nếu `kubectl` timeout, so IP egress hiện tại với CIDRs của EKS và kiểm tra kubeconfig; IP có thể đổi giữa hai lần gọi. Tùy chọn `["0.0.0.0/0"]` chỉ dành dev/demo; xem [setup](setup.md) để áp dụng và thu hẹp lại bằng `/32`. Trước Terraform plan, truyền danh sách CIDRs live đã review để tránh ghi đè thay đổi quản trị: `export TF_VAR_eks_public_access_cidrs="$(aws eks describe-cluster --name mlops-aws-dev --query 'cluster.resourcesVpcConfig.publicAccessCidrs' --output json)"`. Nếu cần thay CIDR, review cả CIDRs đang có và plan trước apply.
 
 ## FastAPI và model
 
@@ -47,7 +47,7 @@ Argo CD UI: `make argocd-port-forward` rồi mở `https://127.0.0.1:8080`. Pass
 
 Add-on: `make canary-addons-deploy` rồi `make canary-addons-verify` (LB Controller và Argo Rollouts, cần Terraform platform đã apply). Quan sát: `make canary-status` (Rollout, AnalysisRun, ALB), `make canary-split M42_WINDOW=45s` (tỷ lệ request theo ReplicaSet, cửa sổ phải nằm trong một bước canary). Tải qua ALB: `make monitoring-load-test M33_TARGET=alb` (biến tải là `LOAD_*`, tốc độ cố định). Rollout `Paused` do AnalysisRun `Inconclusive` cần xem `kubectl -n mlops get analysisrun.argoproj.io <tên> -o yaml`; `Degraded` có thể không có `status.abort` khi chỉ là `ProgressDeadlineExceeded`. Không dùng tải 422 làm bằng chứng serving failure: gate hiện chỉ xét 5xx. Để thử latency failure riêng candidate ở E2E, dispatch release với `canary_test_cpu=100m` có chủ đích và tải hợp lệ qua ALB; kiểm tra gates/outcome thực. Khôi phục Git sau canary hỏng bằng `git revert` commit đã đổi template, không sửa Rollout bằng tay vì Argo CD `selfHeal` sẽ ghi đè.
 
-Dọn dẹp (lệnh đầy đủ ở [setup.md mục 8, bước 7](setup.md#8-canary-và-rollback-phase-4)): xóa Application **không** xóa Ingress/ALB vì Application không có finalizer; xóa Ingress và Rollout, **chờ ALB biến mất** trước `make canary-addons-cleanup` và `make tf-platform-down`; ALB còn tồn tại giữ ENI/security group và chặn xóa VPC. Public API EKS chỉ nhận IP `/32`; `0.0.0.0/0` đặt tay sẽ bị `terraform apply` ghi đè và release workflow từ chối chạy.
+Dọn dẹp (lệnh đầy đủ ở [setup.md mục 8, bước 7](setup.md#8-canary-và-rollback-phase-4)): xóa Application **không** xóa Ingress/ALB vì Application không có finalizer; xóa Ingress và Rollout, **chờ ALB biến mất** trước `make canary-addons-cleanup` và `make tf-platform-down`; ALB còn tồn tại giữ ENI/security group và chặn xóa VPC. Public API EKS nhận danh sách `/32`, hoặc đúng `["0.0.0.0/0"]` chỉ cho dev/demo; Terraform áp dụng theo biến đã review, và workflow giữ nguyên endpoint mở khi cleanup.
 
 ## Monitoring và load test
 

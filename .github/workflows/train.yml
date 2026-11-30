@@ -7,6 +7,14 @@ name: Cloud Training
         required: true
         default: configs/training.yaml
         type: string
+      demo_mode:
+        description: 'Demo: if the gate approves, release this exact version (canary) in the same run'
+        type: boolean
+        default: false
+      demo_champion_version:
+        description: 'Demo: before training, point the MLflow champion alias at this existing approved version (gate reference). Empty = keep current champion'
+        type: string
+        default: ''
   workflow_call:
     inputs:
       automatic:
@@ -72,6 +80,8 @@ jobs:
       EKS_CLUSTER_NAME: ${{ vars.EKS_CLUSTER_NAME || 'mlops-aws-dev' }}
       EXPECTED_REPOSITORY_ID: ${{ vars.EXPECTED_REPOSITORY_ID }}
       EXPECTED_OWNER_ID: ${{ vars.EXPECTED_OWNER_ID }}
+      DEMO_MODE: ${{ inputs.demo_mode && 'true' || 'false' }}
+      DEMO_CHAMPION_VERSION: ${{ inputs.demo_champion_version }}
       TRAINING_CONFIG: ${{ inputs.training_config || 'configs/training.yaml' }}
       TRAINING_ECR_REPOSITORY: ${{ vars.TRAINING_ECR_REPOSITORY }}
       DATA_BUCKET: ${{ vars.DATA_BUCKET }}
@@ -140,14 +150,14 @@ jobs:
   release:
     needs:
     - train
-    if: inputs.automatic && needs.train.result == 'success' && needs.train.outputs.validation_status == 'approved'
+    if: (inputs.automatic || inputs.demo_mode) && needs.train.result == 'success' && needs.train.outputs.validation_status == 'approved'
     permissions:
       contents: write
       id-token: write
     uses: ./.github/workflows/release.yml
     with:
-      automatic: true
-      source_sha: ${{ inputs.source_sha }}
+      automatic: ${{ inputs.automatic == true }}
+      source_sha: ${{ inputs.source_sha || github.sha }}
       model_name: ${{ needs.train.outputs.model_name }}
       model_version: ${{ needs.train.outputs.model_version }}
       training_result: ${{ needs.train.outputs.handoff }}
