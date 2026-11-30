@@ -26,10 +26,12 @@ spec:
         prometheus.io/scrape: 'true'
         prometheus.io/path: /metrics
         prometheus.io/port: '8000'
-        mlops.aws/release-id: m32-46453729553-1
+        mlops.aws/release-id: m32-46457300616-1
         mlops.aws/artifact-checksum: 06274266cfb6c7347ff8b099abc14d97c3321899fec4d86268aa76dbbdf8deec
         mlops.aws/mlflow-run-id: 8fa464a761484239b542c9dd82c67c93
-        mlops.aws/serving-git-sha: f6f01c9bca91a43603dc0fc99527f0d43a7ff2cc
+        mlops.aws/serving-git-sha: e79806a25d3324cd944a386478d17760e45f06b4
+        mlops.aws/test-original-cpu-request: 250m
+        mlops.aws/test-original-cpu-limit: '1'
     spec:
       terminationGracePeriodSeconds: 35
       nodeSelector:
@@ -46,7 +48,7 @@ spec:
         runAsGroup: 10001
       containers:
       - name: inference-api
-        image: 160616607747.dkr.ecr.ap-southeast-1.amazonaws.com/mlops-aws-inference-dev@sha256:019a5d83a066a7c36895e0294826e41c162546dbe6be44c1e6225ac8d8ef5cab
+        image: 160616607747.dkr.ecr.ap-southeast-1.amazonaws.com/mlops-aws-inference-dev@sha256:cad3f1709686fb2a2287f801a0eba60c52a00095f27deb49cd95d8a46d5fd9e5
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
@@ -78,11 +80,11 @@ spec:
           failureThreshold: 3
         resources:
           requests:
-            cpu: 250m
+            cpu: 100m
             memory: 512Mi
             ephemeral-storage: 512Mi
           limits:
-            cpu: '1'
+            cpu: 100m
             memory: 1Gi
             ephemeral-storage: 2Gi
         securityContext:

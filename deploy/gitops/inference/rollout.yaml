@@ -8,9 +8,9 @@ metadata:
   annotations:
     mlops.aws/model-name: nyc-taxi-trip-duration
     mlops.aws/model-version: '6'
-    mlops.aws/release-id: m32-46453729553-1
+    mlops.aws/release-id: m32-46457300616-1
     mlops.aws/artifact-checksum: 06274266cfb6c7347ff8b099abc14d97c3321899fec4d86268aa76dbbdf8deec
-    mlops.aws/serving-git-sha: f6f01c9bca91a43603dc0fc99527f0d43a7ff2cc
+    mlops.aws/serving-git-sha: e79806a25d3324cd944a386478d17760e45f06b4
     mlops.aws/mlflow-run-id: 8fa464a761484239b542c9dd82c67c93
 spec:
   replicas: 1
