@@ -1,61 +1,38 @@
-# Demo Matrix
+# Demo Observation Matrix
 
-Bảng tra cứu nhanh cho năm kịch bản. Thao tác chi tiết nằm ở [DEMO_RUNBOOK.md](DEMO_RUNBOOK.md); định nghĩa máy đọc được nằm trong `demo/scenarios/*.yaml`, input theo bộ nằm trong `demo/presets/{verification,demo}.yaml`.
+Mỗi ô là **màn hình cần mở** và **điều nó chứng minh**. Thao tác kích hoạt nằm trong [DEMO_RUNBOOK.md](DEMO_RUNBOOK.md). Ô "—" nghĩa là màn hình đó không có giá trị chứng minh cho scenario.
 
-Lệnh chung: `uv run --locked python -m demo.runner run --preset <verification|demo> --scenario <S1..S5> [--execute]` (mặc định dry-run).
+## Theo giai đoạn
 
-## Scenario → Input → Workflow
-
-| Scenario | Input `verification` (Bộ A) | Input `demo` (Bộ B) | Trigger / Workflow | Expected |
-|---|---|---|---|---|
-| **S1** Training Rejected | `configs/demo-rejected.yaml` (`n_estimators=1`, `num_leaves=2`) | giống Bộ A | `train.yml` dispatch, `training_config=configs/demo-rejected.yaml` (manual = chỉ train) | `rejected` |
-| **S2** Training Experiment / Auto Pipeline | `mode: preview`, `configs/demo-candidate.yaml` (`3000/255/mcs50`) | `mode: automatic`, cùng candidate | preview: local train + gate · automatic: PR đổi khối `model:` của `configs/training.yaml` → merge → `ci.yml` → `train.yml` → `release.yml` | `approved_or_rejected` (ghi đúng thực tế) |
-| **S3** Successful Canary | `model_version: champion`, `canary_test_cpu=off` | giống Bộ A | `release.yml` dispatch | `promoted` |
-| **S4** Failed Canary & Rollback | `model_version: champion`, `canary_test_cpu=100m` | giống Bộ A | `release.yml` dispatch | `aborted_reverted` |
-| **S5** HPA & Monitoring | 1 profile: 20 RPS / 10 VUs / 120 s; quan sát thêm 420 s | 20 RPS / 10 VUs / 120 s → 100 RPS / 30 VUs / 300 s; quan sát thêm 480 s | `make monitoring-load-test M33_TARGET=service …` (k6 Job trong cluster) | `hpa_consistent` |
-
-`model_version: champion` được resolve từ alias MLflow ở preflight. Preflight cũng kiểm tra version đó là `READY` + `approved`. Không hardcode số version hay kết quả.
-
-## AWS / Kubernetes resources
-
-| Scenario | Tạo / thay đổi | Đọc để kiểm chứng |
-|---|---|---|
-| S1 | ECR image training (tag `train-<run>-…`), Job `mlops/mlops-training-gh-<run>-<attempt>` trên Spot NodeClaim (Karpenter), EKS public CIDR tạm (workflow tự restore) | MLflow run, Registry versions, alias champion, Jobs còn active, CIDRs |
-| S2 | Như S1; nếu approved thêm như S3. PR/branch `demo/s2-<stamp>` | Như S1 + S3, checkpoint `auto-mlops-checkpoint-*`, fingerprint |
-| S3 | ECR image inference immutable, GitOps commit `m32: release m32-<run>-<attempt>`, ReplicaSet canary, AnalysisRuns (smoke + gates), Job `mlops-release-traffic/m32-traffic-*`, alias champion | Rollout/AnalysisRun/Argo Application, live image, m32-result.json, CIDRs |
-| S4 | Như S3 + commit `Revert "m32: release …"` (do workflow tạo) | Như S3, candidate CPU 100m vs stable, revert commit, stable digest |
-| S5 | Job `mlops/m33-k6-*` (runner xóa đúng Job của mình), Pods HPA, có thể thêm NodeClaim inference | HPA status, Pods, NodeClaims, Prometheus RPS |
-
-## UI quan sát chính
-
-| Scenario | GitHub Actions | MLflow | Argo CD | Grafana | AWS / kubectl |
+| Scenario / giai đoạn | GitHub Actions | MLflow | Argo CD / Argo Rollouts | Grafana | AWS EKS / EC2 |
 |---|---|---|---|---|---|
-| S1 | Run **Cloud Training**, summary `Validation decision: **rejected**` | Run mới FINISHED/rejected, không version mới | Không đổi | — | EKS Jobs, `kubectl get nodeclaims -w` |
-| S2 | Source CI → **Automatic MLOps** (plan/train/release/checkpoint) | Run + version mới (nếu approved), alias champion | Commit release, canary | Canary Deployment & Performance | Jobs, NodeClaims |
-| S3 | Run **Approved Model Release** | Alias champion = version release | Sync commit mới, cây Rollout 2 ReplicaSet | Canary Deployment & Performance | `make canary-status`, `make canary-split M42_WINDOW=45s` |
-| S4 | Run kết thúc failure có chủ đích + summary `Canary rejected` | Champion không đổi | Commit release rồi commit Revert | P95 canary vượt gate | Pod CPU 100m, AnalysisRun Failed |
-| S5 | — | — | — | **Inference Load & HPA** | `kubectl -n mlops get hpa inference-api -w`, EKS Nodes |
+| **S1** train | Run *Cloud Training*: `plan` → `MLOps Cloud Training` | — | — | — | Node **spot** (Lifecycle `spot`) xuất hiện rồi bị thu hồi |
+| **S1** gate | Summary `Validation decision: **rejected**`; `release` **skipped** dù `demo_mode` bật | Run mới `validation_status=rejected`, MAE ≈ 7.86; **không** có version mới; `champion` không đổi | App vẫn Synced/Healthy, không có commit mới | — | — |
+| **S2+S3** staging | Summary *Demo champion alias staging* (champion → v2) | Alias `champion` chuyển sang v2 | — | — | — |
+| **S2+S3** train + gate | Summary `approved`, version mới; job `release / release` tự chạy trong cùng run | Version mới READY, `validation_status=approved`, MAE ≈ 3.6139 vs mốc v2 3.6949 | — | — | Node spot cho training |
+| **S2+S3** release + canary | Step *Export, build, deploy, verify and promote*: ECR digest, GitOps commit | — | Commit `m32: release …`; ReplicaSet canary cạnh stable; AnalysisRun smoke + gate | *Canary Deployment & Performance*: request rate canary ~10% → ~50%; P95 hai bản gần nhau | — |
+| **S2+S3** promotion | Run ✅ | `champion` = version mới | Hai AnalysisRun **Successful**; chỉ còn ReplicaSet mới; Synced/Healthy | — | — |
+| **S4** fault | Run *Approved Model Release* (`canary_test_cpu=100m`) | — | Pod canary *Live Manifest* `cpu: 100m`, stable `250m/1` | — | — |
+| **S4** analysis | — | — | AnalysisRun nền **Failed** (`p95-latency-seconds`, `p95-latency-vs-stable`); smoke Successful; Rollout **Degraded / abort** ở 10% | P95 canary ~2 s vượt 0.5 s; 5xx = 0 | — |
+| **S4** rollback | Run ❌ có chủ đích; Summary *Canary rejected … champion NOT changed* | `champion` **không đổi** | Commit `Revert "m32: release …"`; trở về ReplicaSet stable; Synced/Healthy | Traffic về 100% stable | — |
+| **S5** load | (kích hoạt từ terminal) | — | Số Pod ReplicaSet stable 1 → 3 | *Inference Load & HPA*: throughput, CPU vượt vạch 60%, replicas 1 → 3, P95 | Pods trên node inference on-demand |
+| **S5** scale-in | — | — | Pod về 1 | Replicas 3 → 1 sau ~5 phút hết tải | — |
 
-## Expected Results → Verdict của framework
+FastAPI (`http://127.0.0.1:8000/model-info`) dùng để xác nhận nhanh version đang phục vụ sau S2+S3 (version mới) và sau S4 (không đổi).
 
-| Scenario | PASSED khi | FAILED khi | INCONCLUSIVE / TIMEOUT khi |
+## Kết quả kiểm chứng cloud (30/11/2026)
+
+Hạ tầng dựng lại từ Terraform state rỗng: platform 97 resources, EKS public endpoint `0.0.0.0/0` (dev), Registry restore từ `postgres/20261122T095455902725Z.dump` (4 versions, 9 runs), serving v4 qua GitOps, champion đặt về v4 trước khi chạy.
+
+| Demo | Run | Kết quả thật | Trạng thái |
 |---|---|---|---|
-| S1 | Workflow success; decision rejected; không version cho run; champion không đổi; release skipped | Candidate được approved; rejected nhưng có version; champion đổi; release chạy | Workflow failure (infra), thiếu artifact / quá hạn, cancelled |
-| S2 | Rejected: release skipped, champion không đổi. Approved: version READY + promoted (hoặc canary bị gate từ chối và revert an toàn) | Release chạy sau rejected; invariant hỏng | Failure trước GitOps, thiếu evidence, PR không merge |
-| S3 | Promoted; Rollout stable = hash mới; live image = digest; champion = version; AnalysisRun Successful | Canary bị gate thật từ chối; champion/digest lệch | Failure trước GitOps commit; analysis Inconclusive; timeout/network |
-| S4 | Revert + `Canary rejected`; AnalysisRun Failed (hoặc smoke Failed); live = stable digest cũ; champion không đổi | Canary vẫn promote (fault không kích hoạt gate); abort mà không revert; champion đổi | Failure trước GitOps; revert không có marker của workflow; timeout |
-| S5 | CPU vượt 60%×1.1 → scale-out và scale-in về min; hoặc CPU trong band → không scale (đúng) | CPU vượt band ≥2 mẫu nhưng desired không tăng | k6 fail, thiếu metrics, scale-in chưa xảy ra trong cửa sổ |
+| S1 | [46450876482](https://github.com/HaiXon231/mlops-platform-aws/actions/runs/46450876482) · 4m08s | rejected, MAE 7.862168; `release` skipped (`demo_mode` bật); Registry vẫn v1–v4; champion v4 | **PASS** |
+| S2+S3 | [46453729553](https://github.com/HaiXon231/mlops-platform-aws/actions/runs/46453729553) · 16m33s | champion → v2; approved **v6** (MAE 3.613921 vs 3.694947); GitOps `e79806a`; smoke + gate Successful (9 lần đo: 5xx 0, P95 0.036–0.043 s, canary 0.93 → 20.2 req/s); champion **v6**; serving v6 | **PASS** |
+| S4 | [46457300616](https://github.com/HaiXon231/mlops-platform-aws/actions/runs/46457300616) · 12m17s | candidate 100m vs stable 250m/1; gate Failed: P95 2.32 / 1.84 s, vs-stable +2.22 / +1.76; abort ở 10%; Revert `7207e82`; serving + champion v6 | **PASS** |
+| S5 | k6 30 VUs / 100 RPS / 300 s | CPU 396% → replicas **1 → 3** sau ~58 s; giữ 3 (maxReplicas) với CPU ~130%; 20 869 requests, 0% lỗi, ~69.5 RPS thực đạt, P95 498 ms; về **1** sau ~350 s hết tải | **PASS** |
 
-## Recovery
+Ghi chú từ quá trình kiểm chứng:
 
-| Scenario | Kiểm tra tự động (`recover`) | Hành động khi NEEDS_ATTENTION |
-|---|---|---|
-| S1 | no_training_jobs, champion_unchanged, rollout_stable, gitops_unchanged | Xóa đúng Job còn sót; kiểm CIDRs; không cần restore config |
-| S2 | no_training_jobs, no_traffic_jobs, rollout_stable, argocd_synced_main, champion_consistent; fingerprint so với trước demo | Rejected → quy trình restore (tắt auto → PR restore → fingerprint == → baseline SHA → bật auto); approved → giữ config mới |
-| S3 | no_traffic_jobs, rollout_stable, argocd_synced_main, live_matches_git, champion_consistent, eks_cidrs_restored | Đọc run summary; không promote/alias bằng tay |
-| S4 | như S3 + stable_digest_restored, champion_unchanged | Không có revert → `git revert <release-commit>` qua PR; không sửa Rollout bằng tay |
-| S5 | no_load_jobs, rollout_stable | Chờ thêm stabilization 300 s rồi chạy lại `kubectl get hpa`; xóa đúng Job k6 còn sót |
-
-## Thứ tự chạy (không chồng chéo)
-
-`demo`: S1 → S2 → S3 → S4 → S5. `verification`: S1 → S3 → S4 → S5 (S2 preview chạy local bất kỳ lúc nào). Mỗi bước chỉ bắt đầu khi bước trước báo `Recovery: VERIFIED`. Preflight `no_active_workflows`/`no_active_jobs` chặn chạy chồng. Lock local `artifacts/demo/.lock` chặn hai runner song song.
+- Lần chạy S2+S3 đầu ([46451866135](https://github.com/HaiXon231/mlops-platform-aws/actions/runs/46451866135)) tạo **v5 approved** nhưng release dừng ở *Source regression checks* (một test Terraform bị skip trên runner không có Terraform). Đã sửa (`f6f01c9`) rồi chạy lại; v5 là version approved chưa từng được release.
+- Lần đo S5 đầu bắt đầu khi HPA còn 3 replica sau S4, nên không thấy scale-out; chỉ tính lần chạy lại từ 1 replica. Vì vậy runbook yêu cầu đợi HPA về 1 trước S5.
+- S5 chưa đạt 100 RPS: 3 Pod ở `maxReplicas` bão hòa CPU; Karpenter không cần thêm node (3 Pod vừa một node t3.large).
