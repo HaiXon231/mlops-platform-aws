@@ -23,27 +23,3 @@ def test_teardown_requires_backup_and_restore_verification_before_pvc_delete():
     makefile = (ROOT / "Makefile").read_text()
     target = makefile.split("tf-platform-down:\n", 1)[1].split("\nk8s-bootstrap:", 1)[0]
     assert target.index('m23-teardown') < target.index('k8s-cleanup') < target.index('$(PLATFORM_DIR) destroy')
-
-
-def test_eks_cidr_validation_accepts_only_hosts_or_exact_dev_open_list(tmp_path):
-    import json
-    import shutil
-    import subprocess
-    import pytest
-
-    terraform = shutil.which('terraform')
-    if not terraform:
-        pytest.skip('Terraform is not installed')
-    # Evaluate the actual variable validation without AWS providers, modules or backend.
-    (tmp_path/'variables.tf').write_text((ROOT/'infra/terraform/platform/variables.tf').read_text())
-    cases = [(['0.0.0.0/0'], True), (['203.0.113.9/32'], True),
-             (['203.0.113.9/32', '198.51.100.2/32'], True), ([], False),
-             (['203.0.113.0/24'], False), (['0.0.0.0/0', '203.0.113.9/32'], False),
-             (['0.0.0.0/0', '0.0.0.0/0'], False), (['::/32'], False), (['invalid'], False)]
-    for cidrs, accepted in cases:
-        result = subprocess.run([terraform, f'-chdir={tmp_path}', 'plan', '-input=false', '-lock=false',
-                                 '-refresh=false', '-no-color', '-var=eks_public_access_cidrs='+json.dumps(cidrs)],
-                                capture_output=True, text=True, timeout=30)
-        assert (result.returncode == 0) is accepted, (cidrs, result.stdout, result.stderr)
-        if not accepted:
-            assert 'Invalid value for variable' in result.stderr

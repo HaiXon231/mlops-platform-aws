@@ -392,6 +392,7 @@ monitoring-cleanup: m33-cleanup
 .PHONY: ci-infrastructure ci-training ci-serving ci-gitops workflows-check train-run canary-platform-cleanup
 ci-infrastructure:
 	bash scripts/source_checks.sh infrastructure
+	$(UV) run --locked pytest -q tests/infra
 ci-training:
 	$(UV) run --locked pytest -q tests/unit/test_features.py tests/unit/test_gate.py tests/unit/test_m23_cloud.py tests/integration/test_training_pipeline.py tests/integration/test_mlflow_tracking.py tests/unit/test_training_workflow.py tests/unit/test_champion_alias.py tests/unit/test_auto_mlops.py tests/unit/test_image_identity.py tests/unit/test_image_migration.py
 ci-serving:
