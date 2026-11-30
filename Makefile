@@ -425,8 +425,10 @@ cloud-images-resolve:
 
 # Champion alias staging is dry-run unless EXECUTE is set.
 .PHONY: champion ui-tunnels
+# The ui-tunnels MLflow port; M32_CLOUD_MLFLOW_URI defaults to an unused :15000 tunnel.
+CHAMPION_MLFLOW_URI ?= http://127.0.0.1:5000
 champion:
 	@test -n "$(VERSION)" || { echo 'Set VERSION=<approved Registry version>'; exit 1; }
-	$(UV) run --locked python scripts/champion_alias.py --tracking-uri $(or $(M32_CLOUD_MLFLOW_URI),http://127.0.0.1:5000) --model-name $(M31_MODEL_NAME) --version $(VERSION) $(if $(EXECUTE),--execute)
+	$(UV) run --locked python scripts/champion_alias.py --tracking-uri $(CHAMPION_MLFLOW_URI) --model-name $(M31_MODEL_NAME) --version $(VERSION) $(if $(EXECUTE),--execute)
 ui-tunnels:
 	bash scripts/ui-tunnels.sh $(or $(ACTION),start)

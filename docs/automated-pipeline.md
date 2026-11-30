@@ -43,7 +43,7 @@ Trong GitHub Actions → **Cloud Training** → **Run workflow** trên `main`, c
 
 `demo_champion_version` là version số đã READY/approved để đặt alias `champion` **trước khi training Job được tạo**, làm gate reference. Để trống thì giữ champion hiện tại. Version phải cùng validation dataset/metric với champion hiện tại; script kiểm tra alias trước khi đổi và đọc lại sau đó. Hai demo inputs chỉ được dùng cho manual dispatch. Release dùng cùng `release.yml`, giữ exact-version handoff/Registry/artifact/bundle checks và không nhận cờ automatic. Checkpoint vẫn automatic-only.
 
-Staging thay đổi alias champion, không đổi image đang phục vụ. Sau demo, nếu cần khôi phục gate reference theo version đang serving, mở MLflow tunnel cổng 15000 (hoặc `make ui-tunnels` kèm `export M32_CLOUD_MLFLOW_URI=http://127.0.0.1:5000`) rồi chạy `make champion VERSION=<serving version> EXECUTE=1` (bỏ `EXECUTE=1` để dry-run). Config demo giữ nguyên evaluation identity, chỉ khác model block và nằm ngoài automatic training fingerprint.
+Staging thay đổi alias champion, không đổi image đang phục vụ. Sau demo, nếu cần khôi phục gate reference theo version đang serving, bật `make ui-tunnels` (MLflow ở cổng 5000) rồi chạy `make champion VERSION=<serving version> EXECUTE=1` (bỏ `EXECUTE=1` để dry-run). Config demo giữ nguyên evaluation identity, chỉ khác model block và nằm ngoài automatic training fingerprint.
 
 ## Training change detection và checkpoint
 
