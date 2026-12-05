@@ -16,7 +16,7 @@ Mỗi ô là **màn hình cần mở** và **điều nó chứng minh**. Thao t�
 | **S4** analysis | — | — | AnalysisRun nền **Failed** (`p95-latency-seconds`, `p95-latency-vs-stable`); smoke Successful; Rollout **Degraded / abort** ở 10% | P95 canary ~2 s vượt 0.5 s; 5xx = 0 | — |
 | **S4** rollback | Run ❌ có chủ đích; Summary *Canary rejected … champion NOT changed* | `champion` **không đổi** | Commit `Revert "m32: release …"`; trở về ReplicaSet stable; Synced/Healthy | Traffic về 100% stable | — |
 | **S5** load | (kích hoạt từ terminal) | — | Số Pod ReplicaSet stable 1 → 3 | *Inference Load & HPA*: throughput, CPU vượt vạch 60%, replicas 1 → 3, P95 | Pods trên node inference on-demand |
-| **S5** scale-in | — | — | Pod về 1 | Replicas 3 → 1 sau ~5 phút hết tải | — |
+| **S5** scale-in | — | — | Pod về 1 | Replicas 3 → 1 sau ~1–2 phút hết tải | — |
 
 FastAPI (`http://127.0.0.1:8000/model-info`) dùng để xác nhận nhanh version đang phục vụ sau S2+S3 (version mới) và sau S4 (không đổi).
 

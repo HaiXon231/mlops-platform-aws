@@ -118,7 +118,7 @@ Mỗi lần chạy lại tạo một version mới (cùng trọng số, khác s�
    - Argo CD: AnalysisRun nền chuyển **Failed** (`p95-latency-seconds`, `p95-latency-vs-stable`); Rollout **Degraded/Aborted**, trọng số về 0; vài phút sau commit **`Revert "m32: release …"`**, app Synced/Healthy trở lại.
 4. **Thành công khi:** run kết thúc **❌ có chủ đích** (Summary: *Canary rejected … champion alias was NOT changed*); smoke AnalysisRun Successful, AnalysisRun nền Failed vì P95 (5xx = 0); commit Revert có trên `main`; Argo CD chỉ còn ReplicaSet stable cũ; champion và `/model-info` **không đổi**.
    - Nếu run ❌ nhưng **không** có commit release/Revert hoặc AnalysisRun Failed → lỗi hạ tầng, không phải kết quả demo; xem log run.
-5. **Chuyển tiếp khi:** đã có commit Revert, Argo Synced/Healthy, **và** `kubectl -n mlops get hpa inference-api` về **1** replica (sau canary, HPA giữ replica thêm 5 phút).
+5. **Chuyển tiếp khi:** đã có commit Revert, Argo Synced/Healthy, **và** `kubectl -n mlops get hpa inference-api` về **1** replica (sau canary, HPA giữ replica thêm ~1–2 phút).
 
 ### S5 — HPA Autoscaling (~12 phút)
 
@@ -131,7 +131,7 @@ Mỗi lần chạy lại tạo một version mới (cùng trọng số, khác s�
    - Grafana → **Inference Load & HPA**: *Request Throughput* lên ~70 RPS (k6 nhắm 100 RPS; 3 Pod ở `maxReplicas` bão hòa CPU nên k6 bỏ bớt request — bình thường); *CPU Utilization vs HPA Target* vượt vạch 60%; *HPA Replicas Current/Desired* 1 → 3; *P95 Latency*.
    - Argo CD: số Pod của ReplicaSet stable tăng lên 3.
    - AWS EKS → Compute / EC2: node inference (on-demand) chạy các Pod; Karpenter thêm node nếu thiếu chỗ.
-4. **Thành công khi:** desired/current replicas tăng khi CPU vượt 60%; lệnh k6 kết thúc với `http_req_failed 0.00%`; sau khi hết tải khoảng 5 phút (stabilizationWindowSeconds=300) replicas về **1**.
+4. **Thành công khi:** desired/current replicas tăng khi CPU vượt 60%; lệnh k6 kết thúc với `http_req_failed 0.00%`; sau khi hết tải khoảng 1–2 phút (stabilizationWindowSeconds=60, cộng chu kỳ đo CPU của HPA) replicas về **1**.
 
 ---
 

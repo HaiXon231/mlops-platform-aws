@@ -66,7 +66,7 @@ kubectl -n mlops top pods -l app=inference-api
 make monitoring-load-test M33_VUS=10 M33_RATE=20 M33_DURATION_SECONDS=300
 ```
 
-Chỉ tăng tải trong giới hạn `M33_VUS<=50`, `M33_RATE<=200`, `M33_DURATION_SECONDS<=900` khi system/inference nodes ổn định. HPA target 60% của request 250m CPU/Pod, min1/max3. Quan sát `kubectl -n mlops describe hpa inference-api`, Deployment replicas và `kubectl get nodeclaims`. Sau tải, chờ stabilization 300 giây cộng HPA sync để xác nhận scale-in. Bài test dev đã chứng minh 1→3→1 Pods, nhưng traffic tập trung vào Pod cũ nên chưa chứng minh tăng thông lượng.
+Chỉ tăng tải trong giới hạn `M33_VUS<=50`, `M33_RATE<=200`, `M33_DURATION_SECONDS<=900` khi system/inference nodes ổn định. HPA target 60% của request 250m CPU/Pod, min1/max3. Quan sát `kubectl -n mlops describe hpa inference-api`, Deployment replicas và `kubectl get nodeclaims`. Sau tải, chờ stabilization 60 giây cộng HPA sync để xác nhận scale-in. Bài test dev đã chứng minh 1→3→1 Pods, nhưng traffic tập trung vào Pod cũ nên chưa chứng minh tăng thông lượng.
 
 ## Backup, khôi phục và dọn dẹp
 
