@@ -44,16 +44,19 @@ def tunnel(service):
         process = subprocess.Popen(['kubectl', '-n', 'monitoring', 'port-forward', '--address', '127.0.0.1', f'service/{service}', f'{port}:80'], stdout=log, stderr=log)
         try:
             base = f'http://127.0.0.1:{port}'
-            for _ in range(50):
+            # kubectl port-forward on EKS can need 15-60s (AWS token + websocket upgrade).
+            deadline = time.monotonic() + 90
+            while True:
                 if process.poll() is not None:
                     raise RuntimeError(f'Port forward failed for {service}')
                 try:
-                    with urlopen(base + '/api/health', timeout=1):
+                    # Grafana /api/health can take ~2s to answer.
+                    with urlopen(base + '/api/health', timeout=5):
                         break
                 except Exception:
-                    time.sleep(.2)
-            else:
-                raise RuntimeError(f'Service unavailable: {service}')
+                    if time.monotonic() > deadline:
+                        raise RuntimeError(f'Service unavailable: {service}') from None
+                    time.sleep(.5)
             yield base
         finally:
             process.terminate()
