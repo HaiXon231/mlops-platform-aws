@@ -7,11 +7,11 @@ metadata:
     app: inference-api
   annotations:
     mlops.aws/model-name: nyc-taxi-trip-duration
-    mlops.aws/model-version: '7'
-    mlops.aws/release-id: m32-47536478180-1
-    mlops.aws/artifact-checksum: ad8db090523ad89f7ada381cac05c8a7dfa6705d870a48ce0e73e375ff28ae35
-    mlops.aws/serving-git-sha: 8426f2ce1accc899234ccc9fef8ae014902cbb6d
-    mlops.aws/mlflow-run-id: 07bbd0244deb454ca42cee440b6b62c5
+    mlops.aws/model-version: '8'
+    mlops.aws/release-id: m32-48230402525-1
+    mlops.aws/artifact-checksum: 852d84f9d99ef1b43bc11cf844d4f77551fa47d363fd75d3e70de40800055197
+    mlops.aws/serving-git-sha: 293bb47fad1463267ebbcae721375fe80a38c8a3
+    mlops.aws/mlflow-run-id: bb2c80b7ebe34559826f946bb1c6bbdb
 spec:
   replicas: 1
   revisionHistoryLimit: 2

@@ -5,7 +5,7 @@ metadata:
   namespace: mlops
   labels:
     app: inference-api
-    mlops.aws/model-version: '7'
+    mlops.aws/model-version: '8'
 spec:
   replicas: 1
   revisionHistoryLimit: 2
@@ -21,15 +21,15 @@ spec:
     metadata:
       labels:
         app: inference-api
-        mlops.aws/model-version: '7'
+        mlops.aws/model-version: '8'
       annotations:
         prometheus.io/scrape: 'true'
         prometheus.io/path: /metrics
         prometheus.io/port: '8000'
-        mlops.aws/release-id: m32-47536478180-1
-        mlops.aws/artifact-checksum: ad8db090523ad89f7ada381cac05c8a7dfa6705d870a48ce0e73e375ff28ae35
-        mlops.aws/mlflow-run-id: 07bbd0244deb454ca42cee440b6b62c5
-        mlops.aws/serving-git-sha: 8426f2ce1accc899234ccc9fef8ae014902cbb6d
+        mlops.aws/release-id: m32-48230402525-1
+        mlops.aws/artifact-checksum: 852d84f9d99ef1b43bc11cf844d4f77551fa47d363fd75d3e70de40800055197
+        mlops.aws/mlflow-run-id: bb2c80b7ebe34559826f946bb1c6bbdb
+        mlops.aws/serving-git-sha: 293bb47fad1463267ebbcae721375fe80a38c8a3
     spec:
       terminationGracePeriodSeconds: 35
       nodeSelector:
@@ -46,7 +46,7 @@ spec:
         runAsGroup: 10001
       containers:
       - name: inference-api
-        image: 160616607747.dkr.ecr.ap-southeast-1.amazonaws.com/mlops-aws-inference-dev@sha256:f7ca42d3f2aa8f6e7a80aa38da180d8ee44d7167755f0c9fe690fa9aedf9e0f7
+        image: 160616607747.dkr.ecr.ap-southeast-1.amazonaws.com/mlops-aws-inference-dev@sha256:1772d815ef66e481f219f1ed80147a3a07a9b61c662d2127f8be42c3dd49d742
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
