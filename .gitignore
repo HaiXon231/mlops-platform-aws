@@ -51,3 +51,6 @@
 # Local report reference template and original screenshots.
 /Report/
 /images/
+
+# IDE settings (local only).
+/.idea/
