@@ -1,0 +1,28 @@
+% Danh sách thành viên và nhiệm vụ, cùng thứ tự với trang bìa.
+\section*{Danh sách thành viên và nhiệm vụ}
+\addcontentsline{toc}{section}{Danh sách thành viên và nhiệm vụ}
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{|c|c|c|>{\raggedright\arraybackslash}p{6.2cm}|c|}
+\hline
+\textbf{STT} & \textbf{Họ và tên} & \textbf{MSSV} & \multicolumn{1}{c|}{\textbf{Nhiệm vụ}} & \textbf{Hoàn thành}\\
+\hline
+1 & Võ Lâm Gia Bảo & 2310273 &
+Chuẩn bị dữ liệu NYC TLC và đặc trưng dùng chung cho huấn luyện và suy luận; huấn luyện LightGBM bằng Kubernetes Job trên Spot; triển khai MLflow Tracking, Model Registry, Validation Gate và backup/restore; đánh giá chất lượng mô hình. & 100\%\\
+\hline
+2 & Dương Gia Bảo & 2310207 &
+Triển khai Canary với Argo Rollouts và ALB, thiết lập các điều kiện phân tích bằng Prometheus; giám sát bằng Prometheus, Grafana và tự động mở rộng bằng HPA; kiểm thử tải bằng k6; kiểm chứng Canary thành công và khôi phục khi bị từ chối. & 100\%\\
+\hline
+3 & Nguyễn Hữu Thiên Cường & 2310393 &
+Xây dựng dịch vụ suy luận FastAPI và đóng gói image trên ECR; tổ chức ba workflow GitHub Actions (CI, Training, Release), triển khai GitOps với Argo CD và tự động hóa chuỗi CI → Training → Release; kiểm chứng quy trình toàn trình. & 100\%\\
+\hline
+4 & Đặng Hải Sơn & 2312955 &
+Xây dựng hạ tầng AWS bằng Terraform theo ba lớp Bootstrap, Persistent, Platform; cấu hình VPC, Amazon EKS, Karpenter với hai NodePool Spot/On-Demand, IAM, Pod Identity và OIDC cho GitHub Actions; ước tính chi phí hạ tầng. & 100\%\\
+\hline
+\end{tabular}
+\label{tab:workload}
+\end{table}
+\clearpage

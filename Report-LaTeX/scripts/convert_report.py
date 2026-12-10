@@ -29,17 +29,19 @@ TABLE_CAPTIONS = [
     "Các workflow GitHub Actions",
     "Các điều kiện chấp nhận Canary",
     "So sánh kết quả Validation Gate",
+    "Chất lượng dự đoán của mô hình champion v3 so với baseline",
     "Kết quả các kịch bản kiểm thử tải",
     "Phân bổ lưu lượng trong quá trình phát hành thành công",
+    "Ước tính chi phí các tài nguyên chạy liên tục",
 ]
 # Ratios are table column widths relative to the available paragraph width.
 TABLE_WIDTHS = [
     [.34, .34, .32], [.38, .62], [.35, .65], [.35, .65], [.35, .65],
     [.23, .40, .37], [.31, .69], [.25, .75], [.42, .58],
-    [.44, .28, .28], [.42, .27, .31], [.50, .25, .25],
+    [.44, .28, .28], [.30, .30, .20, .20], [.42, .27, .31], [.50, .25, .25], [.40, .16, .22, .22],
 ]
 # Keep existing references stable when the revised chapter removes a table.
-TABLE_LABEL_IDS = [1, 2, 3, 4, 5, 6, 9, 10, 12, 14, 15, 16]
+TABLE_LABEL_IDS = [1, 2, 3, 4, 5, 6, 9, 10, 12, 14, 17, 15, 16, 18]
 DIAGRAM_CAPTIONS = {
     "architecture": "Kiến trúc tổng thể nền tảng MLOps trên AWS.",
     "lifecycle": "Luồng dữ liệu và vòng đời mô hình MLOps.",
@@ -114,7 +116,7 @@ def architecture() -> str:
 def diagram_image(name: str) -> str:
     parts = [
         r"\begin{figure}[!htbp]\centering",
-        graphic(name + ".png", r"0.62\textheight", r"0.86\linewidth"),
+        graphic(name + ".png", r"0.45\textheight" if name == "network" else r"0.62\textheight", r"0.86\linewidth"),
         r"\caption{" + DIAGRAM_CAPTIONS[name] + "}",
         r"\label{fig:" + name + "}", r"\end{figure}",
     ]
@@ -164,7 +166,7 @@ def figure(number: int) -> str:
         parts.append(graphic(assets[0][0], r"0.46\textheight"))
     else:
         for name, caption in assets:
-            maxheight = r"0.27\textheight" if number == 4 else r"0.30\textheight"
+            maxheight = {1: r"0.20\textheight", 4: r"0.27\textheight"}.get(number, r"0.30\textheight")
             if number == 7:
                 maxheight = r"0.40\textheight" if name == "h07-failed-canary.png" else r"0.12\textheight"
             parts += [r"\begin{subfigure}{\linewidth}", r"\centering",
@@ -267,7 +269,7 @@ def convert():
                 pending_figure = True
             elif re.match(r"_Hình [234]\.\d+\.", raw):
                 handled["captions_moved_to_figures"] += 1
-            elif re.match(r"\*\*Bảng 4\.[12]\.", raw):
+            elif re.match(r"\*\*Bảng 4\.[1-5]\.", raw):
                 handled["captions_moved_to_tables"] += 1
             elif raw.startswith("[  \nMAE_"):
                 out.append(r"\begin{equation}" + "\n" + r"\operatorname{MAE}_{\text{candidate}} \leq \operatorname{MAE}_{\text{reference}}\times(1-\delta)" + "\n" + r"\label{eq:validation-gate}\end{equation}")

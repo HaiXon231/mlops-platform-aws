@@ -26,12 +26,12 @@ Các node sử dụng EC2 \code{t3.large} On-Demand, trong khi tài nguyên hu�
 \centering
 \begin{subfigure}{\linewidth}
 \centering
-\includegraphics[width=0.94\linewidth,height=0.30\textheight,keepaspectratio,trim={365.00000bp 35.00000bp 30.00000bp 475.00000bp},clip]{Pictures/h01-nodes.png}
+\includegraphics[width=0.94\linewidth,height=0.20\textheight,keepaspectratio,trim={365.00000bp 35.00000bp 30.00000bp 475.00000bp},clip]{Pictures/h01-nodes.png}
 \caption{Các worker nodes}
 \end{subfigure}\par\medskip
 \begin{subfigure}{\linewidth}
 \centering
-\includegraphics[width=0.94\linewidth,height=0.30\textheight,keepaspectratio,trim={715.00000bp 285.00000bp 40.00000bp 175.00000bp},clip]{Pictures/h01-workloads.png}
+\includegraphics[width=0.94\linewidth,height=0.20\textheight,keepaspectratio,trim={715.00000bp 285.00000bp 40.00000bp 175.00000bp},clip]{Pictures/h01-workloads.png}
 \caption{Các workloads trong namespace mlops}
 \end{subfigure}\par\medskip
 \caption{Hạ tầng tính toán và các workloads đang hoạt động trên Amazon EKS.}
@@ -111,6 +111,36 @@ MLflow ghi nhận ba phiên bản mô hình đã được phê duyệt, với Va
 
 
 Đối với mô hình bị từ chối, thông tin huấn luyện vẫn được lưu trong MLflow Tracking để phục vụ truy vết, nhưng không xuất hiện thêm phiên bản trong Registry. Kết quả cho thấy hệ thống duy trì được lịch sử thí nghiệm mà không làm ảnh hưởng đến phiên bản đang phục vụ.
+
+
+\FloatBarrier
+
+\subsubsection{Chất lượng dự đoán của mô hình champion}
+
+
+Chất lượng dự đoán của mô hình champion v3 được đánh giá trên tập validation (03/2025) và tập test (04/2025), mỗi tập 100.000 bản ghi, và so sánh với baseline luôn dự đoán bằng trung vị thời lượng chuyến đi của tập huấn luyện (12 phút).
+
+
+\begin{table}[!htbp]\centering
+\fontsize{12}{15}\selectfont\setstretch{1.05}
+\setlength{\tabcolsep}{4pt}\setlength{\arrayrulewidth}{0.4pt}\renewcommand{\arraystretch}{1.2}
+\setlength{\ReportTableWidth}{\dimexpr\linewidth-5\arrayrulewidth\relax}
+\begin{tabular}{|L{\dimexpr 0.3\ReportTableWidth-2\tabcolsep\relax}|L{\dimexpr 0.3\ReportTableWidth-2\tabcolsep\relax}|L{\dimexpr 0.2\ReportTableWidth-2\tabcolsep\relax}|L{\dimexpr 0.2\ReportTableWidth-2\tabcolsep\relax}|}
+\hline
+\textbf{Tập dữ liệu} & \textbf{Mô hình} & \textbf{MAE (phút)} & \textbf{RMSE (phút)} \\
+\hline
+Validation (03/2025) & LightGBM v3 & 3,6445 & 6,1944 \\\hline
+Validation (03/2025) & Baseline trung vị & 7,9247 & 12,6717 \\\hline
+Test (04/2025) & LightGBM v3 & 3,8995 & 6,5652 \\\hline
+Test (04/2025) & Baseline trung vị & 8,4226 & 13,4526 \\\hline
+\end{tabular}
+\caption{Chất lượng dự đoán của mô hình champion v3 so với baseline}\label{tab:17}
+\end{table}
+
+LightGBM giảm MAE khoảng \textbf{54\%} so với baseline trên cả hai tập. MAE trên tập test cao hơn validation khoảng 0,25 phút (khoảng 7\%), phù hợp với việc tập test xa hơn về thời gian so với dữ liệu huấn luyện; mức chênh nhỏ cho thấy mô hình không bị phụ thuộc quá mức vào tập validation. RMSE lớn hơn MAE khoảng 1,7 lần, phản ánh vẫn còn một số chuyến đi có sai số lớn. Tập test chỉ được dùng để báo cáo, không tham gia quyết định của Validation Gate.
+
+
+Số liệu trên được lấy từ kết quả huấn luyện lại v3 với cùng cấu hình, dữ liệu và seed. Do quá trình huấn luyện có tính tất định, Validation MAE thu được trùng khớp với giá trị lưu trong Model Registry (3,6445 phút).
 
 
 \FloatBarrier
@@ -205,6 +235,9 @@ Dropped iterations & 3.026 & 88 \\\hline
 \end{table}
 
 Hai kịch bản được thực hiện độc lập: thử nghiệm hiệu chỉnh tải sử dụng phiên bản Stable v1 để quan sát HPA, trong khi tải phát hành thông thường được ghi nhận trong quá trình phát hành v1 lên v2.
+
+
+Các số liệu k6 ghi nhận trong giai đoạn đầu của Phase 3 (khoảng 55.398 yêu cầu) không được sử dụng trong bảng trên. Khi rà soát, nhóm phát hiện biến môi trường \code{K6_VUS} và \code{K6_DURATION} ghi đè cấu hình \code{constant-arrival-rate}, khiến k6 tạo tải bão hòa theo số VU thay vì tốc độ cố định. Sau khi chuyển sang các biến \code{LOAD_*} riêng của dự án, các phép đo được thực hiện lại với tốc độ yêu cầu xác định như Bảng 4.3.
 
 
 Ở mức tải 40 RPS, hệ thống đạt tốc độ xử lý thực tế gần với mức yêu cầu, với P95 khoảng 31,63 ms và không ghi nhận HTTP failure trong bài kiểm thử này.
@@ -360,7 +393,36 @@ Kết quả này chứng minh chuỗi tự động hóa \textbf{CI → Training 
 
 \FloatBarrier
 
-\subsubsection{Đánh giá tổng hợp}
+\subsection{Ước tính chi phí hạ tầng}
+
+
+Chi phí chủ yếu của nền tảng đến từ các tài nguyên chạy liên tục: EKS control plane và ba node EC2 \code{t3.large} On-Demand (hai node \code{system}, một node inference) như đã kiểm chứng ở mục 4.1. Bảng 4.5 ước tính chi phí theo giá On-Demand tại vùng \code{ap-southeast-1}, tra cứu tháng 11/2026.
+
+
+\begin{table}[!htbp]\centering
+\fontsize{12}{15}\selectfont\setstretch{1.05}
+\setlength{\tabcolsep}{4pt}\setlength{\arrayrulewidth}{0.4pt}\renewcommand{\arraystretch}{1.2}
+\setlength{\ReportTableWidth}{\dimexpr\linewidth-5\arrayrulewidth\relax}
+\begin{tabular}{|L{\dimexpr 0.4\ReportTableWidth-2\tabcolsep\relax}|L{\dimexpr 0.16\ReportTableWidth-2\tabcolsep\relax}|L{\dimexpr 0.22\ReportTableWidth-2\tabcolsep\relax}|L{\dimexpr 0.22\ReportTableWidth-2\tabcolsep\relax}|}
+\hline
+\textbf{Thành phần} & \textbf{Số lượng} & \textbf{Đơn giá (USD/giờ)} & \textbf{Chi phí (USD/giờ)} \\
+\hline
+EKS control plane & 1 & 0,10 & 0,10 \\\hline
+EC2 \code{t3.large} On-Demand & 3 & 0,1056 & 0,3168 \\\hline
+\textbf{Tổng cộng} &  &  & \textbf{0,4168} \\\hline
+\end{tabular}
+\caption{Ước tính chi phí các tài nguyên chạy liên tục}\label{tab:18}
+\end{table}
+
+Nếu duy trì liên tục 24/7, chi phí tương ứng khoảng \textbf{300 USD cho 30 ngày}. Ước tính này chưa bao gồm NAT Gateway, ALB, EBS, S3, ECR và chi phí truyền dữ liệu. Training Job chỉ chạy vài phút trên Spot Instances do Karpenter cấp phát và thu hồi, nên chi phí huấn luyện nhỏ so với các node chạy liên tục.
+
+
+Do phần lớn chi phí đến từ tài nguyên luôn bật, việc tách Terraform thành ba lớp giúp nhóm hủy lớp Platform (VPC, EKS, node) khi không thực nghiệm, trong khi vẫn giữ dữ liệu, model artifacts và images trên S3, ECR với chi phí thấp. Để tham khảo, một endpoint Amazon SageMaker real-time \code{ml.m5.large} tại cùng vùng có giá 0,144 USD/giờ, nhưng chỉ đảm nhiệm phần phục vụ mô hình, không bao gồm huấn luyện, Model Registry hay cơ chế Canary như nền tảng của nhóm.
+
+
+\FloatBarrier
+
+\subsection{Đánh giá tổng hợp}
 
 
 Các thí nghiệm cho thấy nền tảng đã đáp ứng những mục tiêu chính của đề tài, từ triển khai hạ tầng, huấn luyện và quản lý mô hình đến tự động hóa phát hành và giám sát vận hành trên AWS.

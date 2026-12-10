@@ -118,13 +118,11 @@ Release workflow tiếp nhận một phiên bản mô hình đã được phê d
 Trước khi nhận lưu lượng, candidate phải vượt qua bước kiểm tra trạng thái và danh tính bản phát hành. Hệ thống tiếp tục phân chia traffic qua ALB theo các mức \textbf{10\% → 50\%}, đồng thời sử dụng Prometheus để đánh giá tỷ lệ lỗi HTTP 5xx, P95 latency và lưu lượng đến candidate.
 
 
-Khi các điều kiện được đáp ứng, phiên bản mới được promotion và workflow xác minh trạng thái phục vụ trước khi cập nhật alias \code{champion}. Nếu candidate bị từ chối, Argo Rollouts thực hiện abort, đưa traffic trở lại stable; workflow tiếp tục hoàn nguyên thay đổi GitOps có kiểm soát và giữ nguyên phiên bản champion trước đó.
+Khi các điều kiện được đáp ứng, phiên bản mới được Promotion và workflow xác minh trạng thái phục vụ trước khi cập nhật alias \code{champion}. Nếu candidate bị từ chối, Argo Rollouts thực hiện Abort, đưa traffic trở lại Stable; workflow tiếp tục hoàn nguyên thay đổi GitOps có kiểm soát và giữ nguyên phiên bản champion trước đó.
 
 
 Cơ chế này hình thành \textbf{hai lớp kiểm soát độc lập}: Validation Gate đánh giá chất lượng mô hình, còn Canary Analysis đánh giá khả năng vận hành khi triển khai. Cơ chế rollback tự động hiện được áp dụng cho trường hợp candidate bị từ chối theo các điều kiện xác định, không bao phủ mọi tình huống lỗi của workflow.
 
-
-\par\medskip\noindent\rule{\linewidth}{0.3pt}\par\medskip
 
 Kiến trúc trên là cơ sở để triển khai các thành phần hạ tầng, huấn luyện và phục vụ mô hình. Cách hiện thực cụ thể được trình bày trong Chương 3, trong khi kết quả kiểm chứng và đánh giá hệ thống được tập trung tại Chương 4.
 
