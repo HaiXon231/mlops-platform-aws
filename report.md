@@ -236,11 +236,9 @@ Release workflow tiếp nhận một phiên bản mô hình đã được phê d
 
 Trước khi nhận lưu lượng, candidate phải vượt qua bước kiểm tra trạng thái và danh tính bản phát hành. Hệ thống tiếp tục phân chia traffic qua ALB theo các mức **10% → 50%**, đồng thời sử dụng Prometheus để đánh giá tỷ lệ lỗi HTTP 5xx, P95 latency và lưu lượng đến candidate.
 
-Khi các điều kiện được đáp ứng, phiên bản mới được promotion và workflow xác minh trạng thái phục vụ trước khi cập nhật alias `champion`. Nếu candidate bị từ chối, Argo Rollouts thực hiện abort, đưa traffic trở lại stable; workflow tiếp tục hoàn nguyên thay đổi GitOps có kiểm soát và giữ nguyên phiên bản champion trước đó.
+Khi các điều kiện được đáp ứng, phiên bản mới được Promotion và workflow xác minh trạng thái phục vụ trước khi cập nhật alias `champion`. Nếu candidate bị từ chối, Argo Rollouts thực hiện Abort, đưa traffic trở lại Stable; workflow tiếp tục hoàn nguyên thay đổi GitOps có kiểm soát và giữ nguyên phiên bản champion trước đó.
 
 Cơ chế này hình thành **hai lớp kiểm soát độc lập**: Validation Gate đánh giá chất lượng mô hình, còn Canary Analysis đánh giá khả năng vận hành khi triển khai. Cơ chế rollback tự động hiện được áp dụng cho trường hợp candidate bị từ chối theo các điều kiện xác định, không bao phủ mọi tình huống lỗi của workflow.
-
----
 
 Kiến trúc trên là cơ sở để triển khai các thành phần hạ tầng, huấn luyện và phục vụ mô hình. Cách hiện thực cụ thể được trình bày trong Chương 3, trong khi kết quả kiểm chứng và đánh giá hệ thống được tập trung tại Chương 4.
 
@@ -455,6 +453,23 @@ MLflow ghi nhận ba phiên bản mô hình đã được phê duyệt, với Va
 
 Đối với mô hình bị từ chối, thông tin huấn luyện vẫn được lưu trong MLflow Tracking để phục vụ truy vết, nhưng không xuất hiện thêm phiên bản trong Registry. Kết quả cho thấy hệ thống duy trì được lịch sử thí nghiệm mà không làm ảnh hưởng đến phiên bản đang phục vụ.
 
+### 4.2.3. Chất lượng dự đoán của mô hình champion
+
+Chất lượng dự đoán của mô hình champion v3 được đánh giá trên tập validation (03/2025) và tập test (04/2025), mỗi tập 100.000 bản ghi, và so sánh với baseline luôn dự đoán bằng trung vị thời lượng chuyến đi của tập huấn luyện (12 phút).
+
+**Bảng 4.2. Chất lượng dự đoán của mô hình champion v3 so với baseline**
+
+|Tập dữ liệu|Mô hình|MAE (phút)|RMSE (phút)|
+|---|---|---|---|
+|Validation (03/2025)|LightGBM v3|3,6445|6,1944|
+|Validation (03/2025)|Baseline trung vị|7,9247|12,6717|
+|Test (04/2025)|LightGBM v3|3,8995|6,5652|
+|Test (04/2025)|Baseline trung vị|8,4226|13,4526|
+
+LightGBM giảm MAE khoảng **54%** so với baseline trên cả hai tập. MAE trên tập test cao hơn validation khoảng 0,25 phút (khoảng 7%), phù hợp với việc tập test xa hơn về thời gian so với dữ liệu huấn luyện; mức chênh nhỏ cho thấy mô hình không bị phụ thuộc quá mức vào tập validation. RMSE lớn hơn MAE khoảng 1,7 lần, phản ánh vẫn còn một số chuyến đi có sai số lớn. Tập test chỉ được dùng để báo cáo, không tham gia quyết định của Validation Gate.
+
+Số liệu trên được lấy từ kết quả huấn luyện lại v3 với cùng cấu hình, dữ liệu và seed. Do quá trình huấn luyện có tính tất định, Validation MAE thu được trùng khớp với giá trị lưu trong Model Registry (3,6445 phút).
+
 ## 4.3. Kiểm chứng dịch vụ suy luận và giám sát vận hành
 
 ### 4.3.1. Kiểm chứng FastAPI Model Serving
@@ -491,7 +506,7 @@ Nhóm sử dụng k6 để tạo lưu lượng HTTP qua Internal ALB nhằm đá
 
 _Hình 4.6. Diễn biến thông lượng yêu cầu, mức sử dụng CPU và số lượng replica trong thử nghiệm HPA._
 
-**Bảng 4.2. Kết quả các kịch bản kiểm thử tải**
+**Bảng 4.3. Kết quả các kịch bản kiểm thử tải**
 
 |Chỉ số|Hiệu chỉnh tải|Tải phát hành thông thường|
 |---|---|---|
@@ -503,6 +518,8 @@ _Hình 4.6. Diễn biến thông lượng yêu cầu, mức sử dụng CPU và 
 |Dropped iterations|3.026|88|
 
 Hai kịch bản được thực hiện độc lập: thử nghiệm hiệu chỉnh tải sử dụng phiên bản Stable v1 để quan sát HPA, trong khi tải phát hành thông thường được ghi nhận trong quá trình phát hành v1 lên v2.
+
+Các số liệu k6 ghi nhận trong giai đoạn đầu của Phase 3 (khoảng 55.398 yêu cầu) không được sử dụng trong bảng trên. Khi rà soát, nhóm phát hiện biến môi trường `K6_VUS` và `K6_DURATION` ghi đè cấu hình `constant-arrival-rate`, khiến k6 tạo tải bão hòa theo số VU thay vì tốc độ cố định. Sau khi chuyển sang các biến `LOAD_*` riêng của dự án, các phép đo được thực hiện lại với tốc độ yêu cầu xác định như Bảng 4.3.
 
 Ở mức tải 40 RPS, hệ thống đạt tốc độ xử lý thực tế gần với mức yêu cầu, với P95 khoảng 31,63 ms và không ghi nhận HTTP failure trong bài kiểm thử này.
 
@@ -576,7 +593,23 @@ Kết quả đối chiếu sau khi hoàn tất cho thấy mô hình được ph�
 
 Kết quả này chứng minh chuỗi tự động hóa **CI → Training → Validation → Release → Canary → Promotion** đã được thực thi thành công trên môi trường AWS thực tế.
 
-### 4.4.4. Đánh giá tổng hợp
+## 4.5. Ước tính chi phí hạ tầng
+
+Chi phí chủ yếu của nền tảng đến từ các tài nguyên chạy liên tục: EKS control plane và ba node EC2 `t3.large` On-Demand (hai node `system`, một node inference) như đã kiểm chứng ở mục 4.1. Bảng 4.5 ước tính chi phí theo giá On-Demand tại vùng `ap-southeast-1`, tra cứu tháng 11/2026.
+
+**Bảng 4.5. Ước tính chi phí các tài nguyên chạy liên tục**
+
+|Thành phần|Số lượng|Đơn giá (USD/giờ)|Chi phí (USD/giờ)|
+|---|---|---|---|
+|EKS control plane|1|0,10|0,10|
+|EC2 `t3.large` On-Demand|3|0,1056|0,3168|
+|**Tổng cộng**| | |**0,4168**|
+
+Nếu duy trì liên tục 24/7, chi phí tương ứng khoảng **300 USD cho 30 ngày**. Ước tính này chưa bao gồm NAT Gateway, ALB, EBS, S3, ECR và chi phí truyền dữ liệu. Training Job chỉ chạy vài phút trên Spot Instances do Karpenter cấp phát và thu hồi, nên chi phí huấn luyện nhỏ so với các node chạy liên tục.
+
+Do phần lớn chi phí đến từ tài nguyên luôn bật, việc tách Terraform thành ba lớp giúp nhóm hủy lớp Platform (VPC, EKS, node) khi không thực nghiệm, trong khi vẫn giữ dữ liệu, model artifacts và images trên S3, ECR với chi phí thấp. Để tham khảo, một endpoint Amazon SageMaker real-time `ml.m5.large` tại cùng vùng có giá 0,144 USD/giờ, nhưng chỉ đảm nhiệm phần phục vụ mô hình, không bao gồm huấn luyện, Model Registry hay cơ chế Canary như nền tảng của nhóm.
+
+## 4.6. Đánh giá tổng hợp
 
 Các thí nghiệm cho thấy nền tảng đã đáp ứng những mục tiêu chính của đề tài, từ triển khai hạ tầng, huấn luyện và quản lý mô hình đến tự động hóa phát hành và giám sát vận hành trên AWS.
 
@@ -598,7 +631,7 @@ Những kết quả đạt được bao gồm:
 
 - **Huấn luyện và quản lý mô hình:** Xây dựng Training Pipeline với LightGBM, tích hợp MLflow để theo dõi thí nghiệm và quản lý phiên bản. Validation Gate hỗ trợ kiểm duyệt chất lượng mô hình trước khi chuyển sang giai đoạn phát hành.
 
-- **Tự động hóa triển khai:** Tích hợp GitHub Actions, FastAPI, Argo CD và Argo Rollouts để thực hiện CI/CD và Canary Deployment. Hệ thống đã kiểm chứng thành công quy trình tự động toàn trình, bao gồm cả khả năng từ chối bản phát hành không đạt yêu cầu và khôi phục phiên bản Stable.
+- **Tự động hóa triển khai:** Tích hợp GitHub Actions, FastAPI, Argo CD và Argo Rollouts để thực hiện CI/CD và Canary Deployment. Hệ thống đã kiểm chứng thành công quy trình tự động toàn trình CI → Training → Release. Khả năng từ chối bản phát hành không đạt yêu cầu và khôi phục phiên bản Stable được kiểm chứng riêng qua một lần Release kích hoạt thủ công có fault injection.
 
 - **Giám sát và mở rộng:** Sử dụng Prometheus và Grafana để theo dõi các chỉ số vận hành. HPA cho phép tự động điều chỉnh số lượng replica theo mức sử dụng CPU.
 
